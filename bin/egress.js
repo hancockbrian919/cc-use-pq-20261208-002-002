@@ -17,6 +17,8 @@ import { examineEvidence, exportEvidence } from '../lib/journal/evidence.js';
 import { listRequests, policyIdentity, quotaStatus, readEventPage, requestStatus } from '../lib/journal/inspect.js';
 import { attestSyntheticChannel } from '../lib/relay/observe.js';
 import { claimPacket, installRelay, openRelay, recordRelayResult } from '../lib/relay/hub.js';
+import { openJoint, addJoint } from '../lib/joint/registry.js';
+import { jointCoverage, jointIdentity } from '../lib/joint/view.js';
 import { check, readJson } from '../lib/format.js';
 import { generateIdentity } from '../lib/signature.js';
 
@@ -61,7 +63,11 @@ const commands = {
   'relay-init': [openRelay, ['input'], [], (a, db) => installRelay(db, a.input)],
   'relay-attest': [openRelay, ['input','key'], ['now'], (a, db) => attestSyntheticChannel(db, a.input, a.key, a.now)],
   'relay-claim': [openRelay, ['input','channel'], ['now'], (a, db) => claimPacket(db, a.input, a.channel, a.now)],
-  'relay-record': [openRelay, ['id','input','key'], ['now'], (a, db) => recordRelayResult(db, a.id, a.input, a.key, a.now)]
+  'relay-record': [openRelay, ['id','input','key'], ['now'], (a, db) => recordRelayResult(db, a.id, a.input, a.key, a.now)],
+  'joint-open': [openDesk, ['input'], ['now'], (a, db) => openJoint(db, a.input, a.now)],
+  'joint-add': [openDesk, ['input'], ['now'], (a, db) => addJoint(db, a.input, a.now)],
+  'joint-identity': [openDesk, ['id'], [], (a, db) => jointIdentity(db, a.id)],
+  'joint-status': [openDesk, ['now'], ['id'], (a, db) => jointCoverage(db, a, a.now)]
 };
 
 function settings(spec) {

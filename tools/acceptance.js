@@ -39,7 +39,7 @@ function sample() {
   const local = ['--db', join(root, 'relay.sqlite')];
   const now = offset => ['--now', String(baseline + offset)];
   const route = {
-    id: 'analysis', zone: 'line-a', purpose: 'forecast', endpoint: 'predictor.example.invalid',
+    id: 'analysis', zone: 'line-a', purpose: 'forecast', endpoint: 'predictor.example.invalid', side: 'trend',
     port: 443, pin: digest('forecast-host'), witness: witness.publicKey,
     fields: [{ name: 'heat', use: 'rounded', places: 1 }, { name: 'pressure', use: 'copy', places: 0 }],
     startMinute: 0, endMinute: 1440, dailyBytes: 50000, permitMinutes: 2, maxSampleAgeMinutes: 30
@@ -88,9 +88,33 @@ function sample() {
   assert.equal(verified.observation, 'delivered');
   const audit = run('audit', ...control);
   assert.equal(audit.ok, true);
+
+  const second = {
+    ...route, id: 'check', endpoint: 'checker.example.invalid', side: 'verify',
+    fields: [
+      { name: 'heat', use: 'rounded', places: 1 },
+      { name: 'pressure', use: 'copy', places: 0 },
+      { name: 'internal', use: 'rounded', places: 0 }
+    ]
+  };
+  run('activate', ...control, ...now(132000),
+    '--input', jsonFile('policy-three', { version: 3, routes: [{ ...route, side: 'trend' }, second] }));
+  const checked = run('reserve', ...control, ...now(133000),
+    '--input', jsonFile('check-batch', { ...source, id: 'check-batch', route: 'check', required: ['heat'] }));
+  const joint = run('joint-open', ...control, ...now(140000),
+    '--input', jsonFile('joint', { id: 'window-a', requests: [reserved.id, checked.id] }));
+  const trendOnly = run('joint-status', ...control, ...now(141000), '--id', 'window-a');
+  assert.deepEqual(trendOnly.joints[0].common.samples, []);
+  assert.deepEqual(trendOnly.joints[0].sides.trend.requests.map(item => item.state), ['delivered']);
+  assert.deepEqual(trendOnly.joints[0].sides.verify.requests.map(item => item.state), ['reserved']);
+  assert.deepEqual(trendOnly.joints[0].sides.verify.gaps.map(item => item.reason), ['reserved']);
+  const identity = run('joint-identity', ...control, '--id', 'window-a');
+  assert.equal(identity.windowHash.length, 64);
   process.stdout.write(JSON.stringify({
     removed: reserved.removed, olderReservation: removed.state, heldDuringUncertainty: unknown.charged,
-    lateOutcome: verified.observation, audit: audit.ok
+    lateOutcome: verified.observation, audit: audit.ok,
+    jointAdded: joint.added, commonBefore: trendOnly.joints[0].common.samples.length,
+    missingSide: trendOnly.joints[0].gaps
   }) + '\n');
 }
 
